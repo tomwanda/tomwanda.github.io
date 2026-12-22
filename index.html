@@ -613,6 +613,40 @@
   .cart-envio-note.achieved{
     background:#eaf3e6; color:var(--olive); border:1px solid var(--olive-light);
   }
+  /* Barrita de envío gratis + sugerencia chica (dentro del carrito, sin pop-ups) */
+  .envio-progress{
+    background:var(--frame-bg); border:1px solid var(--border); border-radius:12px;
+    padding:10px 12px; margin-bottom:12px;
+  }
+  .envio-progress-txt{font-size:0.8rem; font-weight:700; color:var(--text); margin-bottom:7px;}
+  .envio-progress-txt b{color:var(--accent-dark);}
+  .envio-progress-track{
+    height:8px; border-radius:999px; background:#e9dcc0; overflow:hidden;
+  }
+  .envio-progress-fill{
+    height:100%; width:0; border-radius:999px;
+    background:linear-gradient(90deg, var(--gold), var(--accent));
+    transition:width .45s ease;
+  }
+  .envio-progress.achieved .envio-progress-fill{background:var(--olive-light);}
+  .envio-progress.achieved .envio-progress-txt{color:var(--olive);}
+  .envio-progress-hint{font-size:0.7rem; color:var(--text-dim); margin-top:6px;}
+  .envio-sug{
+    display:flex; align-items:center; gap:10px;
+    border:1px dashed var(--gold); border-radius:12px;
+    padding:8px 10px; margin-bottom:12px; background:#fffaf0;
+  }
+  .envio-sug-emoji{font-size:1.3rem; flex-shrink:0;}
+  .envio-sug-info{flex:1; min-width:0;}
+  .envio-sug-title{font-size:0.76rem; color:var(--text-dim);}
+  .envio-sug-name{font-size:0.82rem; font-weight:700; color:var(--text);}
+  .envio-sug-add{
+    flex-shrink:0; border:none; cursor:pointer; font-family:inherit;
+    background:var(--accent); color:#fff; font-weight:800; font-size:0.76rem;
+    padding:7px 11px; border-radius:999px; white-space:nowrap;
+    transition:transform .15s ease, background .15s ease;
+  }
+  .envio-sug-add:hover{background:var(--accent-dark); transform:translateY(-1px);}
   .cart-zona-picker{
     display:flex; align-items:center; justify-content:space-between; gap:10px;
     margin-bottom:12px;
@@ -670,6 +704,16 @@
     display:flex; align-items:center; justify-content:center; font-size:0.72rem;
   }
   .cart-fab-total{font-size:0.82rem;}
+  /* Línea finita dentro del botón del carrito: cuánto falta para el envío gratis */
+  .cart-fab{position:absolute; overflow:hidden;}
+  .cart-fab-progress{
+    position:absolute; left:0; right:0; bottom:0; height:3px;
+    background:rgba(255,255,255,0.28); display:none;
+  }
+  .cart-fab-progress span{
+    display:block; height:100%; width:0; background:#fff;
+    transition:width .45s ease;
+  }
 </style>
 <!-- Google tag (gtag.js) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-4RTPWPW9E3"></script>
@@ -708,7 +752,7 @@
   <div class="step"><div class="num">3</div><p>Coordinamos fecha, horario y forma de entrega</p></div>
 </div>
 
-            <div class="occasions">Zona de entrega: San Isidro, Beccar, Martinez y Victoria (Zona Norte) · Envío gratis siempre en Beccar y San Isidro, y desde $15.000 en el resto</div>
+            <div class="occasions">Zona de entrega: San Isidro, Beccar, Martinez y Victoria (Zona Norte) · Envío gratis siempre en Beccar y San Isidro, y desde $25.000 en el resto</div>
 
 <div class="gallery-section">
   <h2 class="section-title">Nuestras creaciones</h2>
@@ -793,6 +837,12 @@
           <option value="otra">Otra zona</option>
         </select>
       </div>
+      <div class="envio-progress" id="cart-envio-progress" style="display:none;">
+        <div class="envio-progress-txt" id="cart-envio-progress-txt"></div>
+        <div class="envio-progress-track"><div class="envio-progress-fill" id="cart-envio-progress-fill"></div></div>
+        <div class="envio-progress-hint" id="cart-envio-progress-hint"></div>
+      </div>
+      <div class="envio-sug" id="cart-envio-sug" style="display:none;"></div>
       <div class="cart-envio-note" id="cart-envio-note" style="display:none;"></div>
       <div class="cart-piezas-warn" id="cart-piezas-warn" style="display:none;"></div>
       <button type="button" class="btn-confirm-wa" id="cart-confirm">Confirmar pedido por WhatsApp</button>
@@ -809,6 +859,7 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
     <span class="cart-fab-count" id="cart-fab-count">0</span>
     <span class="cart-fab-total" id="cart-fab-total"></span>
+    <span class="cart-fab-progress" id="cart-fab-progress"><span></span></span>
   </button>
 </div>
 
@@ -878,10 +929,10 @@
   ];
   const PIEZAS_MINIMO = 12;
   // Envío gratis a partir de este monto.
-  const ENVIO_GRATIS_MINIMO = 15000;
+  const ENVIO_GRATIS_MINIMO = 25000;
   // Zonas de entrega, con distancia aproximada desde el local (Béccar). Las
   // "cerca" (Béccar y San Isidro) tienen envío gratis siempre,
-  // sin importar el monto. Las demás dependen del mínimo de $15.000.
+  // sin importar el monto. Las demás dependen del mínimo de $25.000.
   const ZONAS = {
     "beccar":     { label: "Béccar",     cerca: true  },
     "san-isidro": { label: "San Isidro", cerca: true  },
@@ -896,6 +947,21 @@
     if (z && z.cerca) return { gratis: true, motivo: "zona" };
     if (total >= ENVIO_GRATIS_MINIMO) return { gratis: true, motivo: "monto" };
     return { gratis: false, motivo: null };
+  }
+  // Sugerencia para llegar al envío gratis: lo más barato que ya alcance a
+  // cubrir lo que falta. Primero piezas sueltas (son la "entradita" chica, de a
+  // 1 o 2 bloques);
+  // si ninguna alcanza, el combo más barato que alcance.
+  function sugerenciaEnvio(falta){
+    if (falta <= 0) return null;
+    const cands = [];
+    // Piezas sueltas de a 1 o 2 bloques (ej. 4 u 8 piezas de un roll).
+    piezasSueltas.forEach((p, i) => [1, 2].forEach(n => cands.push({ key: "p" + i, nombre: p.nombre, precio: p.precioBloque * n, delta: p.bloque * n, detalle: `${p.bloque * n} piezas`, tipo: "pieza" })));
+    combos.forEach((c, i) => cands.push({ key: i, nombre: c.nombre, precio: parsePrice(c.precio), delta: 1, detalle: `${totalPiezas(c)} piezas`, tipo: "combo" }));
+    const alcanzan = cands.filter(c => c.precio >= falta);
+    const piezas = alcanzan.filter(c => c.tipo === "pieza");
+    const pool = (piezas.length ? piezas : alcanzan).sort((a, b) => a.precio - b.precio);
+    return pool[0] || null;
   }
   function isPiezaKey(key){ return typeof key === "string" && key.charAt(0) === "p"; }
   function piezaData(key){ return piezasSueltas[parseInt(key.slice(1), 10)]; }
@@ -1000,6 +1066,19 @@
     countEl.textContent = count;
     totalEl.textContent = formatARS(cartTotal());
     fab.classList.toggle("visible", count > 0);
+    const bar = document.getElementById("cart-fab-progress");
+    if (bar){
+      const total = cartTotal();
+      const estado = envioStatus(total);
+      if (count > 0 && !estado.gratis){
+        bar.style.display = "block";
+        bar.firstElementChild.style.width = `${Math.min(100, Math.round(total / ENVIO_GRATIS_MINIMO * 100))}%`;
+        fab.setAttribute("aria-label", `Ver tu pedido — te faltan ${formatARS(ENVIO_GRATIS_MINIMO - total)} para el envío gratis`);
+      } else {
+        bar.style.display = "none";
+        fab.setAttribute("aria-label", "Ver tu pedido");
+      }
+    }
   }
   function updatePiezasNote(){
     const note = document.getElementById("piezas-mini-note");
@@ -1187,6 +1266,13 @@
     const envioNote = document.getElementById("cart-envio-note");
     const zonaPicker = document.getElementById("cart-zona-picker");
     const zonaSelect = document.getElementById("cart-zona-select");
+    const progBox = document.getElementById("cart-envio-progress");
+    const progTxt = document.getElementById("cart-envio-progress-txt");
+    const progFill = document.getElementById("cart-envio-progress-fill");
+    const progHint = document.getElementById("cart-envio-progress-hint");
+    const sugBox = document.getElementById("cart-envio-sug");
+    progBox.style.display = "none";
+    sugBox.style.display = "none";
     if (total > 0){
       zonaPicker.style.display = "flex";
       zonaSelect.value = selectedZona;
@@ -1197,14 +1283,50 @@
         envioNote.className = "cart-envio-note achieved";
         envioNote.textContent = `🛵 ¡Envío gratis en ${z.label}!`;
       } else if (estado.gratis){
-        envioNote.className = "cart-envio-note achieved";
-        envioNote.textContent = "🛵 ¡Envío gratis en tu zona!";
+        // Llegó al mínimo: barrita llena en verde, sin sugerencia.
+        envioNote.style.display = "none";
+        progBox.style.display = "block";
+        progBox.className = "envio-progress achieved";
+        progTxt.textContent = "🛵 ¡Llegaste al envío gratis!";
+        progFill.style.width = "100%";
+        progHint.textContent = "";
+        if (z && z.fueraCobertura){
+          envioNote.style.display = "block";
+          envioNote.className = "cart-envio-note";
+          envioNote.textContent = "Tu zona no es de las que cubrimos habitualmente (San Isidro, Béccar, Martínez, Victoria) — te confirmamos por WhatsApp si podemos llegar.";
+        }
       } else {
-        envioNote.className = "cart-envio-note";
-        let txt = `Te faltan ${formatARS(ENVIO_GRATIS_MINIMO - total)} para el envío gratis (por debajo de ${formatARS(ENVIO_GRATIS_MINIMO)} el envío se coordina aparte, según zona).`;
-        if (z && z.fueraCobertura) txt += " Tu zona no es de las que cubrimos habitualmente (San Isidro, Béccar, Martínez, Victoria) — te confirmamos por WhatsApp si podemos llegar.";
-        else if (!z) txt += " Elegí tu zona arriba: en Béccar y San Isidro el envío es gratis siempre.";
-        envioNote.textContent = txt;
+        const falta = ENVIO_GRATIS_MINIMO - total;
+        progBox.style.display = "block";
+        progBox.className = "envio-progress";
+        progTxt.innerHTML = `🛵 Te faltan <b>${formatARS(falta)}</b> para el envío gratis`;
+        progFill.style.width = `${Math.min(100, Math.round(total / ENVIO_GRATIS_MINIMO * 100))}%`;
+        let hint = `Por debajo de ${formatARS(ENVIO_GRATIS_MINIMO)} el envío se coordina aparte, según zona.`;
+        if (!z) hint += " En Béccar y San Isidro es gratis siempre: elegí tu zona arriba.";
+        progHint.textContent = hint;
+        if (z && z.fueraCobertura){
+          envioNote.className = "cart-envio-note";
+          envioNote.textContent = "Tu zona no es de las que cubrimos habitualmente (San Isidro, Béccar, Martínez, Victoria) — te confirmamos por WhatsApp si podemos llegar.";
+        } else {
+          envioNote.style.display = "none";
+        }
+        const sug = sugerenciaEnvio(falta);
+        if (sug){
+          sugBox.style.display = "flex";
+          sugBox.innerHTML = `
+            <div class="envio-sug-emoji">🍣</div>
+            <div class="envio-sug-info">
+              <div class="envio-sug-title">Sumá y llegás al envío gratis</div>
+              <div class="envio-sug-name">${sug.nombre}</div>
+              <div class="envio-sug-title">${sug.detalle}</div>
+            </div>
+            <button type="button" class="envio-sug-add" aria-label="Agregar ${sug.nombre}">+ ${formatARS(sug.precio)}</button>
+          `;
+          sugBox.querySelector(".envio-sug-add").addEventListener("click", () => {
+            gaEvent("envio_gratis_sugerencia", { item_name: sug.nombre, value: sug.precio, falta: falta });
+            changeQty(sug.key, sug.delta);
+          });
+        }
       }
     } else {
       zonaPicker.style.display = "none";
@@ -1234,6 +1356,7 @@
   document.getElementById("cart-zona-select").addEventListener("change", e => {
     selectedZona = e.target.value;
     renderCartModal();
+    updateFabBadge();
   });
   document.getElementById("cart-clear").addEventListener("click", () => {
     Object.keys(cart).forEach(k => delete cart[k]);
