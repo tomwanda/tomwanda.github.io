@@ -31,6 +31,7 @@
 
   function setup() {
     ctx = new AC();
+    ctx.onstatechange = () => { draw(); if (playing && ctx.state !== "running") arm(); };
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16; comp.ratio.value = 4;
     master = ctx.createGain(); master.gain.value = 0;
@@ -143,9 +144,30 @@
     }
   }
 
+  // iPhone: con el botón de silencio puesto, Safari calla el Web Audio. Pedimos sesión de
+  // "reproducción" y hacemos sonar un <audio> mudo en el mismo toque, así el audio sale igual.
+  let mute = null;
+  function silentWav() {
+    const n = 4000, b = new ArrayBuffer(44 + n), v = new DataView(b);
+    const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    w(0, "RIFF"); v.setUint32(4, 36 + n, true); w(8, "WAVE"); w(12, "fmt ");
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+    w(36, "data"); v.setUint32(40, n, true); for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+    return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
+  }
+  function unlockIOS() {
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+    try {
+      if (!mute) { mute = document.createElement("audio"); mute.src = silentWav(); mute.loop = true; mute.setAttribute("playsinline", ""); mute.preload = "auto"; }
+      const p = mute.play(); if (p && p.catch) p.catch(() => {});
+    } catch (e) {}
+  }
+
   function start() {
     if (!ctx) setup();
-    ctx.resume();
+    unlockIOS();
+    const r = ctx.resume(); if (r && r.catch) r.catch(() => {});
     nextT = ctx.currentTime + .08;
     master.gain.cancelScheduledValues(ctx.currentTime);
     master.gain.setValueAtTime(master.gain.value, ctx.currentTime);
@@ -160,31 +182,35 @@
     master.gain.cancelScheduledValues(ctx.currentTime);
     master.gain.setValueAtTime(master.gain.value, ctx.currentTime);
     master.gain.linearRampToValueAtTime(0.0001, ctx.currentTime + .4);
-    setTimeout(() => { if (!playing) { clearInterval(timer); ctx.suspend(); } }, 450);
+    setTimeout(() => { if (!playing) { clearInterval(timer); ctx.suspend(); if (mute) mute.pause(); } }, 450);
   }
 
   function draw() {
-    btn.classList.toggle("on", playing);
-    btn.setAttribute("aria-pressed", playing ? "true" : "false");
-    btn.setAttribute("aria-label", playing ? "Apagar la música" : "Poner música");
-    btn.title = playing ? "Sonando: " + SONGS[song].name : "Poner música";
+    // el botón solo se ve prendido si el audio de verdad está sonando
+    const on = playing && !!ctx && ctx.state === "running";
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.setAttribute("aria-label", on ? "Apagar la música" : "Poner música");
+    btn.title = on ? "Sonando: " + SONGS[song].name : "Poner música";
   }
 
   btn.addEventListener("click", () => {
     disarm();
-    if (playing) { stop(); store.set(true); } else { store.set(false); start(); }
+    if (playing && ctx && ctx.state === "running") { stop(); store.set(true); }
+    else { store.set(false); start(); setTimeout(() => { if (playing && ctx.state !== "running") arm(); }, 300); }
   });
   // arranca sola con el primer toque, clic o tecla del visitante (los navegadores no dejan antes),
   // salvo que la haya apagado antes en este navegador
   const EV = ["pointerup", "touchend", "click", "keydown"];
   function first(e) {
     if (btn.contains(e.target)) return;
-    if (!playing) start(); else if (ctx.state !== "running") ctx.resume();
+    if (!playing) start(); else if (ctx.state !== "running") { unlockIOS(); const r = ctx.resume(); if (r && r.catch) r.catch(() => {}); }
     // en algunos celus el primer evento no alcanza: seguimos escuchando hasta que el audio corre
     setTimeout(() => { if (ctx && ctx.state === "running") disarm(); }, 60);
   }
   function disarm() { EV.forEach(t => document.removeEventListener(t, first, true)); }
-  if (!store.get()) EV.forEach(t => document.addEventListener(t, first, true));
+  function arm() { EV.forEach(t => document.addEventListener(t, first, true)); }
+  if (!store.get()) arm();
   // al cambiar de pestaña o bloquear el celu, la música se pausa y vuelve sola
   let wasOn = false;
   document.addEventListener("visibilitychange", () => {
